@@ -16,8 +16,9 @@ Whoever may write to agents that have this provider uses the login of the `claud
    **Claude Code**. There is no form.
 4. Choose a model of "Claude Code" in a session.
 
-The provider's Settings show whether the command is logged in and on which plan, never whose login it is. After a login or
-logout choose **Refresh models** there. Otherwise the command is asked when the Pi starts and every four hours.
+The provider's Settings show whether the command is logged in and on which plan, how much of the plan's limits is used, and the
+command's version, never whose login it is. Admins also see the command's path. After a login or logout choose **Refresh models**
+there. Otherwise the command is asked when the Pi starts and every four hours.
 
 ## How it works
 
@@ -34,6 +35,14 @@ logout choose **Refresh models** there. Otherwise the command is asked when the 
   folder in the system's temp folder and is removed after. The command keeps its usual logs in `~/.claude` and `~/.cache`.
 - **A session on another machine** works: its tools run there, the command here.
 - **Prompt cache:** Claude Code's entries last an hour, so "Keep cache warm" doesn't apply and isn't offered.
+
+## Usage
+
+Settings show a bar per limit the command reports, such as five hours and the week: the share used, when it resets, and how old
+the reading is. Readings come with answers; nothing is sent to get one, so what you use elsewhere shows after the next answer
+here. The newest one is kept, also over a restart of the Pi, until the command is found logged out, on another plan or with another
+`CLAUDE_CONFIG_DIR`. A login changed to another account on the same plan shows the old reading until the next answer. Everyone who
+can see the provider sees its usage.
 
 ## Costs
 
@@ -72,5 +81,5 @@ In the repository's top folder: `npm ci --ignore-scripts`, then `npm run verify`
 
 ## License
 
-MIT, Daniel Griesser. `cli/` is based on [pi-claude-code](https://github.com/earendil-works/pi-claude-code) by Armin Ronacher and
+MIT, Daniel Griesser. Claude's mark (`claude-mark.tsx`) is from [Simple Icons](https://simpleicons.org), CC0 1.0. `cli/` is based on [pi-claude-code](https://github.com/earendil-works/pi-claude-code) by Armin Ronacher and
 its contributors, MIT too.

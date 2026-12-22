@@ -1,0 +1,34 @@
+/* A limit's row among Pi Roam's own rows: their inset, type and line below, with a bar under the names. Elanor's tokens. */
+
+.row {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.meter {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) max-content;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+}
+
+.value,
+.reset {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.value[data-reached] {
+	color: var(--semantic-color-text-negative);
+}
+
+.track {
+	grid-column: 1 / -1;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.reset {
+	grid-column: 1 / -1;
+}

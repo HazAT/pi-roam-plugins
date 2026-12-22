@@ -1,25 +1,30 @@
-// The provider on its Settings page: one status line, and Pi Roam's own rows for its models.
+// The provider on its Settings page: whether it works, how much of the plan is used, its models, and what the command is.
 import { Text } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, NO_TIME, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
+	RowHeading,
 	RowList,
-	TerminalIcon,
+	TextRow,
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
 	useMessages,
+	useWatch,
+	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelsRefreshedRow, ModelsRow } from "@earendil-works/pi-roam/v1/web/providers";
+import { ClaudeMark } from "./claude-mark.tsx";
 import { ClaudeModels } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { UsageRows } from "./usage-rows.tsx";
 
-const READ = ["info", "models", "modelsRefreshedAt"] as const;
+const READ = ["info", "models", "modelsRefreshedAt", "usage", "about"] as const;
 
 export default defineFacet((_host, self) => {
 	thingPage(self, ClaudeModels, {
 		title: messages.message("kindTitle"),
-		icon: TerminalIcon,
+		icon: ClaudeMark,
 		views: [],
 		configuration: true,
 		status: { component: Status, read: ["cli"] },
@@ -37,17 +42,26 @@ function Status({ held }: ThingSettingsProps<typeof ClaudeModels, readonly ["cli
 }
 
 function Settings({ held, readOnly }: ThingSettingsProps<typeof ClaudeModels, typeof READ>) {
-	const { info, models, modelsRefreshedAt } = held.data;
+	const { t } = useMessages(messages);
+	const { info, models, modelsRefreshedAt, usage, about } = held.data;
 	const refresh = readOnly ? undefined : held.can.manage?.refreshModels;
 	const action = useAction(held.can.manage);
+	const path = useWatch(held.can.inspect?.command) ?? "";
 	return (
 		<>
+			{info.status === "signedIn" ? <UsageRows credits={about.credits} usage={usage} /> : null}
+			<RowHeading>{t("details")}</RowHeading>
 			<RowList>
 				<ModelsRow models={models.rows} providerName={info.providerName} />
 				<ModelsRefreshedRow
 					refreshedAt={modelsRefreshedAt}
 					refresh={refresh && { run: () => void action.run((ctx) => refresh({}, ctx)), pending: action.pending }}
 				/>
+				{about.checkedAt === NO_TIME ? null : (
+					<ValueRow label={t("checked")} value={t("checkedAt", about.checkedAt)} />
+				)}
+				{about.version === "" ? null : <ValueRow label={t("command")} value={about.version} />}
+				{path === "" ? null : <TextRow data={{ "data-claude-path": "" }} empty="" text={path} whole />}
 			</RowList>
 			<ErrorLine text={action.error} />
 		</>

@@ -183,6 +183,19 @@ describe("a turn", () => {
 	});
 });
 
+describe("the plan's limits", () => {
+	it("are told as they come, and kept with the answer without the ids of the account's own", async () => {
+		const told: unknown[] = [];
+		const info = { status: "allowed", unifiedWindows: { seven_day: { utilization: 0.1 } } };
+		const messages = [system, user(`USAGE ${JSON.stringify({ ...info, usageScopes: { others: {} } })}`)];
+		const onRateLimit = (now: unknown) => told.push(now);
+		const stream = streamClaudeCode(MODEL, normalizeContext({ messages }), { env: fake.env, onRateLimit });
+		const { diagnostics } = await stream.result();
+		assert.deepEqual(told, [info]);
+		assert.deepEqual(diagnostics?.find(({ type }) => type === "claude-code.rate-limit")?.details, info);
+	});
+});
+
 describe("a failed turn", () => {
 	it("the command refuses says why, not its start-up warning", async () => {
 		const { message } = await ask([system, user("REFUSE")]);

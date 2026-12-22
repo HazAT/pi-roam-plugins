@@ -33,6 +33,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
 import { ClaudeModels, type CliStatus } from "../contract.ts";
+import { UsageReports } from "../own.ts";
 import { eventually, Fake } from "./fake.ts";
 import { repositoryCopy } from "./repository.ts";
 
@@ -179,10 +180,13 @@ describe("finding the command", () => {
 		const { cli, models, status } = await w.says("ready");
 		assert.deepEqual([cli.plan, status], ["max", "signedIn"]);
 		await w.ask(await w.session(), "hello", ": hello");
+		const about = await w.held(async (ref) => ref.about.value);
+		assert.deepEqual([about.version, about.credits, about.checkedAt > 0], ["9.8.7", false, true]);
 		assert.deepEqual([...new Set(w.fake.calls().map(({ kind, config }) => `${kind} ${config}`))].sort(), [
 			"models /some/where",
 			"status /some/where",
 			"turns /some/where",
+			"version /some/where",
 		]);
 		assert.deepEqual(
 			models.map(({ name, contextWindow, cost }) => [name, contextWindow, cost.input, cost.output]).sort(),
@@ -271,6 +275,75 @@ describe("the provider", () => {
 			w.fake.calls("turns").every(({ pid }) => !w.fake.running().includes(pid)),
 		);
 		assert.ok(!seen.includes("example.test"));
+	});
+});
+
+describe("the plan's usage", () => {
+	const HOUR = 3_600_000;
+	/** A reading as the command reports it, with what it says beside it of the account. */
+	const said = (used: number, more: object = {}) => {
+		const window = { utilization: used, resetsAt: Math.round((Date.now() + HOUR) / 1000), status: "allowed" };
+		const usageScopes = { others: { "0123abcd": { utilization: 0 } } };
+		return `USAGE ${JSON.stringify({ status: "allowed", unifiedWindows: { seven_day: window }, usageScopes, ...more })}`;
+	};
+	const shown = (used: number) =>
+		w.held(async (ref, ctx) => {
+			const has = ({ windows }: typeof ref.usage.value) => windows[0]?.used === used;
+			return until(ref.usage, has, within(`usage ${used}`, ctx));
+		});
+
+	it("comes with an answer, the newest of any session's counts, and outlives a restart; a logout clears it", async () => {
+		await w.open(FOUND);
+		await w.says("ready");
+		assert.deepEqual(await w.held(async (ref) => ref.usage.value), { at: 0, windows: [] });
+		const [one, two] = [await w.session(), await w.session()];
+		await w.ask(one, said(0.25), '"stop"');
+		assert.ok(!(await shown(0.25)).windows[0]!.reached);
+		await w.ask(two, said(0.5), '"stop"');
+		const { at } = await shown(0.5);
+		// One that was read before and comes later.
+		const report = (reading: { at: number; windows: object[] }) =>
+			w.server.host.root(async (ctx) => (await ctx.get(UsageReports, {})).report(reading as never, ctx), context, {
+				principal: { kind: "worker", session: one },
+			});
+		const window = { name: "seven_day", used: 0.1, reached: false, resetsAt: Date.now() + HOUR };
+		await report({ at: at - 1, windows: [window] });
+		assert.equal((await shown(0.5)).at, at);
+		// A clock that was ahead must not keep every later reading out.
+		await report({ at: Date.now() + 24 * HOUR, windows: [{ ...window, used: 0.6 }] });
+		assert.ok((await shown(0.6)).at <= Date.now());
+		w.server = await w.server.restart(context);
+		await shown(0.6);
+		w.fake.is("out");
+		await w.refresh();
+		await w.held((ref, ctx) => until(ref.usage, (now) => now.at === 0, within("none", ctx)));
+	});
+
+	it("comes with a refused request too", async () => {
+		await w.open(FOUND);
+		await w.says("ready");
+		await w.ask(await w.session(), said(1, { status: "rejected", rateLimitType: "seven_day" }), "hit your limit");
+		assert.equal((await shown(1)).windows[0]!.reached, true);
+	});
+
+	it("is told by agents that may use the provider alone, and the command's path to its Admins alone", async () => {
+		await w.open(FOUND);
+		await w.says("ready");
+		const store = await thingsStore(w.server.host, context);
+		const viewer = await person(w.server, { name: "Bob", in: [store.pi], role: "viewer" }, context);
+		await w.server.host.root(
+			async (ctx) => {
+				const at = { workspace: store.pi, thing: w.provider as never };
+				const ref = await ctx.get(ClaudeModels.contract, at);
+				assert.equal(ref.about.value.version, "9.8.7");
+				assert.equal(withTicks(ref, "inspect"), undefined);
+				await assert.rejects(ctx.get(UsageReports, {}), /not an agent/);
+			},
+			context,
+			{ principal: viewer },
+		);
+		const path = await w.held(async (ref) => withTicks(ref, "inspect")!.command.value);
+		assert.equal(path, join(w.fake.bin, "claude"));
 	});
 });
 

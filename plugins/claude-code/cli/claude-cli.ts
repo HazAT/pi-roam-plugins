@@ -63,6 +63,8 @@ export interface RunClaudeInput {
   /** Beta features appended to Claude Code's own request header by the turn relay. */
   betas?: string[];
   onEvent?: (event: AnthropicStreamEvent) => void;
+  /** Each reading of the plan's limits as it comes, also in a turn that fails. */
+  onRateLimit?: (info: RateLimitInfo) => void;
   /** Pi session whose linear continuation may reuse a warm Claude process. */
   sessionId?: string;
 }
@@ -1379,7 +1381,12 @@ class ClaudeProcess {
           result = event;
           break;
         } else if (event.type === "rate_limit_event") {
-          if (event.rate_limit_info && typeof event.rate_limit_info === "object") rateLimit = event.rate_limit_info;
+          if (event.rate_limit_info && typeof event.rate_limit_info === "object") {
+            // Ids of the account's own limits, which nobody can read.
+            const { usageScopes: _, ...info } = event.rate_limit_info;
+            rateLimit = info;
+            input.onRateLimit?.(info);
+          }
         } else if (event.type === "stream_event" && !this.relay.used) {
           deliver(event.event);
         }

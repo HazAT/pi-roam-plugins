@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 type Call = {
-	readonly kind: "status" | "models" | "turns";
+	readonly kind: "version" | "status" | "models" | "turns";
 	readonly pid: number;
 	readonly cwd: string;
 	readonly config: string;

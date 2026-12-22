@@ -13,6 +13,8 @@ alone; Biome leaves this folder out, TypeScript checks it.
 - A process that is answering when the plugin is reloaded ends after that answer.
 - Models carry no prompt cache lifetime, so that Pi Roam doesn't refresh a cache that lasts an hour anyway.
 - `provider.ts` and `index.ts` are left out: the plugin has its own.
+- Each reading of the plan's limits is handed on as it comes (`onRateLimit`), without `usageScopes`, ids of the account's own
+  limits.
 
 ## Changed because it failed in use
 

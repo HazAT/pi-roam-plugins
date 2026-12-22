@@ -1,12 +1,17 @@
 // Claude Code's models on the server: where the command is, what it says of its login, and the models it lists.
 import {
+	type Admission,
+	type AdmitSelf,
 	type Api,
+	allow,
 	arr,
 	BACKGROUND_CONTEXT,
 	bool,
 	constant,
 	defineFacet,
+	deny,
 	EpochMs,
+	epochNow,
 	epochOf,
 	type FacetHost,
 	invalid,
@@ -15,6 +20,7 @@ import {
 	type Model,
 	map,
 	method,
+	NO_TIME,
 	obj,
 	oneOf,
 	opt,
@@ -24,6 +30,7 @@ import {
 	type Static,
 	str,
 	unknown,
+	type Watchable,
 } from "@earendil-works/pi-roam/v1";
 import {
 	DEFAULT_PROMPT_CACHE,
@@ -34,7 +41,7 @@ import {
 	PromptCache,
 	type ProviderTypeId,
 } from "@earendil-works/pi-roam/v1/providers";
-import { loadProvider, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { callerOfPrincipal, givesTo, loadProvider, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	CheckSchedule,
 	ModelDefinitions,
@@ -45,12 +52,13 @@ import {
 	setPromptCache,
 } from "@earendil-works/pi-roam/v1/server/providers";
 import { ShellVariableFollowers } from "@earendil-works/pi-roam/v1/server/shell-env";
-import { conflictingEnvironment, discoverClaudeModels, getClaudeStatus } from "./cli/claude-cli.ts";
+import { usageCreditsAllowed } from "./cli/billing.ts";
+import { captureProcess, conflictingEnvironment, discoverClaudeModels, getClaudeStatus } from "./cli/claude-cli.ts";
 import { type DiscoveredClaudeModel, modelFromDiscovery } from "./cli/model-catalog.ts";
-import { ClaudeModels, CliStatus } from "./contract.ts";
+import { ClaudeModels, CliStatus, UsageReading } from "./contract.ts";
 import { sweepRunFolders } from "./folders.ts";
 import { messages } from "./messages.ts";
-import { knowAnthropic, withRow } from "./own.ts";
+import { knowAnthropic, UsageReports, withRow } from "./own.ts";
 import { claudePlugin } from "./plugin.ts";
 
 const CHECK_MS = 4 * 60 * 60 * 1000;
@@ -95,17 +103,40 @@ const Found = claudePlugin.document("found", {
 	checkpointWhen: () => true,
 });
 
+/** What else a check learned: the command's version and path, and when it was. */
+const Command = claudePlugin.document("command", {
+	version: 1,
+	schema: obj({ version: str(), path: str(), checkedAt: EpochMs }),
+	initial: () => ({ version: "", path: "", checkedAt: NO_TIME }),
+	persist: true,
+	checkpointWhen: () => true,
+});
+
+const NO_USAGE: UsageReading = { at: NO_TIME, windows: [] };
+
+/** The newest reading of the plan's limits. */
+const Usage = claudePlugin.document("usage", {
+	version: 1,
+	schema: UsageReading,
+	initial: () => NO_USAGE,
+	persist: true,
+	checkpointWhen: () => true,
+});
+
 /** The command on this machine: one object for every provider. */
 const Cli = claudePlugin.local("cli", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		status: CliStatus,
 		rows: ModelRows,
 		refreshedAt: ModelsRefreshedAt,
 		env: map(str()),
+		command: obj({ version: str(), path: str(), checkedAt: EpochMs }),
+		usage: UsageReading,
 		definition: method(obj({ model: ModelId }), unknown()),
 		check: method(obj({})),
+		report: method(UsageReading),
 	},
 });
 
@@ -121,6 +152,17 @@ const refused = (text: string, message: MessageData) =>
 
 const MISSING = "Claude Code: there is no claude command on the PATH of this machine's login shell.";
 const LOGGED_OUT = "Claude Code: not logged in. Run `claude auth login` in a terminal on this machine.";
+
+/** The version `command` says it has; empty when it says none. */
+async function versionOf(command: string, env: Record<string, string>, signal?: AbortSignal): Promise<string> {
+	try {
+		const { stdout } = await captureProcess(command, ["--version"], env, signal);
+		return /^\d+\.\d+\.\d+[\w.+-]*/.exec(stdout.trim())?.[0] ?? "";
+	} catch (error) {
+		if (signal?.aborted) throw error;
+		return "";
+	}
+}
 
 /** What is kept of the command's row of a model: a stored value has no other fields. */
 const kept = (row: DiscoveredClaudeModel): Static<typeof Discovered> => ({
@@ -150,6 +192,8 @@ function offered({ models }: Static<typeof FoundNow>) {
 function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Cli, (_params, self) => {
 		const found = self.document(Found);
+		const command = self.document(Command);
+		const usage = self.document(Usage);
 		const schedule = new CheckSchedule();
 		schedule.dueIn(SHELL_MS);
 		/** Aborted as the object ends, so that no check holds up the server's stop. */
@@ -170,6 +214,9 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 			for (const [name, value] of told) if (value !== undefined && value !== "") env[name] = value;
 			const all = { ...process.env, ...env };
 			const now = await getClaudeStatus(all, signal);
+			const path = now.command ?? "";
+			const version =
+				path === "" ? "" : await versionOf(path, { ...process.env, ...env } as Record<string, string>, signal);
 			const variables = conflictingEnvironment(all);
 			const state = !now.available
 				? "missing"
@@ -182,6 +229,14 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 							: "loggedOut";
 			await self.tx(async (tx) => {
 				const draft = await tx.draft(found);
+				// Another login has other limits.
+				if (
+					state === "loggedOut" ||
+					(state === "ready" && draft.status.plan !== "" && draft.status.plan !== now.plan) ||
+					draft.env.CLAUDE_CONFIG_DIR !== env.CLAUDE_CONFIG_DIR
+				)
+					Object.assign(await tx.draft(usage), NO_USAGE);
+				Object.assign(await tx.draft(command), { version, path, checkedAt: epochNow() });
 				draft.status = { state, plan: now.plan ?? (state === "unknown" ? draft.status.plan : ""), variables };
 				draft.env = env;
 			}, BACKGROUND_CONTEXT);
@@ -254,6 +309,8 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 				([{ at }]): ModelsRefreshedAt => (at === 0 ? { kind: "never" } : { kind: "refreshed", at }),
 			),
 			env: self.derive([found], ([{ env }]) => env),
+			command,
+			usage,
 			definition: async ({ model }) => {
 				const definition = offered(found.value).find(({ id }) => id === model);
 				return definition === undefined ? null : modelDefinition(definition);
@@ -267,12 +324,49 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				return null;
 			},
+			report: async (reading, ctx) => {
+				await self.tx(async (tx) => {
+					const draft = await tx.draft(usage);
+					const now = epochNow();
+					// Sessions report at once and in any order: the newest reading stays. One "from later" is of a clock set back.
+					if (reading.at < draft.at && draft.at <= now) return;
+					draft.at = reading.at > now ? now : reading.at;
+					draft.windows = reading.windows;
+				}, ctx);
+				return null;
+			},
 		};
 	});
 }
 
+const NOT_USING: Admission<never> = deny("claude-code: not an agent that may use Claude Code");
+const USING: Admission<Record<string, never>> = allow({});
+
+/** Admits a session's agents while they may use a provider of this kind. */
+function admitUsing(
+	_params: unknown,
+	principal: PiRoamPrincipal,
+	self: AdmitSelf,
+): Watchable<Admission<Record<string, never>>> {
+	const caller = callerOfPrincipal(principal);
+	if (caller.kind !== "agent") return constant(NOT_USING);
+	return self.derive([givesTo(self, caller.session, caller)], ([answers]) =>
+		Object.values(answers).some(({ kind, ticks }) => kind === ClaudeModels.name && ticks.includes("use"))
+			? USING
+			: NOT_USING,
+	);
+}
+
 export default defineFacet((host, self) => {
 	serveCli(host);
+	host.serve(
+		UsageReports,
+		(_params, _principal, _admitted, self) => {
+			const cli = self.get(Cli, {});
+			return { report: (reading, ctx) => cli.report(reading, ctx) };
+		},
+		{ admit: admitUsing },
+	);
 	thingServer(host, ClaudeModels, {
 		policy: { restrict: {} },
 		values: [PromptCacheValue],
@@ -281,6 +375,13 @@ export default defineFacet((host, self) => {
 			const promptCache = PromptCacheValue.at(self, thing);
 			return {
 				cli: self.derive([cli.status], ([status]) => status),
+				usage: self.derive([cli.usage], ([usage]) => usage),
+				about: self.derive([cli.command], ([{ version, checkedAt }]) => ({
+					version,
+					checkedAt,
+					credits: usageCreditsAllowed(process.env),
+				})),
+				command: () => self.derive([cli.command], ([{ path }]) => path),
 				info: self.derive(
 					[cli.status],
 					([{ state }]): ModelProviderInfo => ({

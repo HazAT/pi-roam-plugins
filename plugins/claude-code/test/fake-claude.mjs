@@ -16,11 +16,13 @@ const state = () => {
 };
 const flag = (name) => args[args.indexOf(name) + 1];
 const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
-const kind = args.includes("status")
-	? "status"
-	: flag("--model") === "default" && !args.includes("--settings")
-		? "models"
-		: "turns";
+const kind = args.includes("--version")
+	? "version"
+	: args.includes("status")
+		? "status"
+		: flag("--model") === "default" && !args.includes("--settings")
+			? "models"
+			: "turns";
 appendFileSync(
 	`${folder}/calls`,
 	`${JSON.stringify({ kind, pid: process.pid, cwd: process.cwd(), config: process.env.CLAUDE_CONFIG_DIR ?? "", args })}\n`,
@@ -51,6 +53,10 @@ const MODELS = [
 	{ value: "haiku", resolvedModel: "claude-haiku-5-5", displayName: "Haiku 5.5", description: "Haiku 5.5", ...EFFORT },
 ];
 
+if (kind === "version") {
+	process.stdout.write("9.8.7 (Claude Code)\n");
+	process.exit(0);
+}
 if (kind === "status") {
 	if (state() === "broken") process.stderr.write("login of somebody@example.test expired\n");
 	if (state() === "hangs") await new Promise((resolve) => setTimeout(resolve, 600_000));
@@ -103,7 +109,7 @@ for await (const line of createInterface({ input: process.stdin })) {
 	});
 }
 
-/** Answers by itself: `TOOL <name> <json>` calls a tool, `SLOW` streams until it is stopped (`SLOW 1s`: for a second), `REFUSE` fails, `QUIT` ends, `CUT` does after an answer paid from usage credits began, `NOISE` prints a line that isn't JSON, `EMPTY` ends the turn without an answer, `PAID` was paid from usage credits. */
+/** Answers by itself: `TOOL <name> <json>` calls a tool, `SLOW` streams until it is stopped (`SLOW 1s`: for a second), `REFUSE` fails, `QUIT` ends, `CUT` does after an answer paid from usage credits began, `NOISE` prints a line that isn't JSON, `EMPTY` ends the turn without an answer, `PAID` was paid from usage credits, `USAGE <json>` reports the plan's limits first and is refused where they are used up. */
 async function answer(blocks) {
 	const last = blocks.at(-1);
 	const said = last.type === "tool_result" ? `result: ${textOf(last.content)}` : last.text;
@@ -130,6 +136,16 @@ async function answer(blocks) {
 	if (said.startsWith("EMPTY")) {
 		say({ type: "result", subtype: "success", is_error: false, num_turns: 1 });
 		return undefined;
+	}
+	if (said.startsWith("USAGE")) {
+		const info = JSON.parse(said.slice(6));
+		say({ type: "rate_limit_event", rate_limit_info: info });
+		if (info.status === "rejected") {
+			const content = [{ type: "text", text: "You've hit your limit" }];
+			say({ type: "assistant", message: { role: "assistant", content }, error: "rate_limit" });
+			say({ type: "result", subtype: "success", is_error: true, num_turns: 1 });
+			return undefined;
+		}
 	}
 	if (said.startsWith("PAID"))
 		say({

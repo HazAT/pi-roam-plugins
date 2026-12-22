@@ -16,7 +16,7 @@ import {
   type ToolCall,
   type TranscriptContext,
 } from "@earendil-works/pi-roam/v1/worker";
-import { describeUsageCreditsRejection } from "./billing.ts";
+import { describeUsageCreditsRejection, type RateLimitInfo } from "./billing.ts";
 import { runClaudeRequest } from "./claude-cli.ts";
 import { nativeModel, supportsNativeToolChanges } from "./model-catalog.ts";
 import type { AnthropicStreamEvent, NativeContentBlock, NativeMessage, NativeUsage } from "./native-types.ts";
@@ -349,7 +349,7 @@ export function normalizeError(error: unknown): string {
 export function streamClaudeCode(
   model: Model<any>,
   sourceContext: TranscriptContext,
-  options?: SimpleStreamOptions,
+  options?: SimpleStreamOptions & { onRateLimit?: (info: RateLimitInfo) => void },
 ): AssistantMessageEventStream {
   const stream = createAssistantMessageEventStream();
   const output: AssistantMessage = {
@@ -403,6 +403,7 @@ export function streamClaudeCode(
         betas: nativeTranscript ? [NATIVE_TOOL_CHANGES_BETA] : undefined,
         sessionId: options?.cacheRetention === "none" ? undefined : options?.sessionId,
         onEvent: (event) => translator.event(event),
+        onRateLimit: options?.onRateLimit,
       });
       translator.finish(response.message, response.usage, response.initialSystemMessages);
       output.providerThinkingLevel = options?.reasoning;
