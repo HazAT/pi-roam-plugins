@@ -26,6 +26,14 @@ describe("a reading", () => {
 		]);
 	});
 
+	it("has the limit that refused the request, also one the command gives no share of", () => {
+		const info = { status: "rejected", rateLimitType: "seven_day_opus", resetsAt: RESET };
+		const opus = { name: "seven_day_opus", used: 1, reached: true, resetsAt: RESET * 1000 };
+		assert.deepEqual(readingOf(info)?.windows, [opus]);
+		const [week, last] = readingOf({ ...info, unifiedWindows: { seven_day: window(0.5) } })!.windows;
+		assert.deepEqual([week!.reached, last], [false, opus]);
+	});
+
 	it("is none where the command names no limit", () => {
 		assert.equal(readingOf({ status: "allowed" }), undefined);
 		assert.equal(readingOf({ unifiedWindows: {} }), undefined);

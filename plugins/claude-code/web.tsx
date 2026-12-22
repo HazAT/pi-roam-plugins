@@ -19,7 +19,7 @@ import { ClaudeModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { UsageRows } from "./usage-rows.tsx";
 
-const READ = ["info", "models", "modelsRefreshedAt", "usage", "about"] as const;
+const READ = ["info", "models", "modelsRefreshedAt", "usage", "about", "cli"] as const;
 
 export default defineFacet((_host, self) => {
 	thingPage(self, ClaudeModels, {
@@ -43,13 +43,15 @@ function Status({ held }: ThingSettingsProps<typeof ClaudeModels, readonly ["cli
 
 function Settings({ held, readOnly }: ThingSettingsProps<typeof ClaudeModels, typeof READ>) {
 	const { t } = useMessages(messages);
-	const { info, models, modelsRefreshedAt, usage, about } = held.data;
+	const { info, models, modelsRefreshedAt, usage, about, cli } = held.data;
 	const refresh = readOnly ? undefined : held.can.manage?.refreshModels;
 	const action = useAction(held.can.manage);
+	// A login that is billed per request has no plan and no limits.
+	const limited = info.status === "signedIn" && (cli.plan !== "" || usage.at !== NO_TIME);
 	const path = useWatch(held.can.inspect?.command) ?? "";
 	return (
 		<>
-			{info.status === "signedIn" ? <UsageRows credits={about.credits} usage={usage} /> : null}
+			{limited ? <UsageRows credits={about.credits} usage={usage} /> : null}
 			<RowHeading>{t("details")}</RowHeading>
 			<RowList>
 				<ModelsRow models={models.rows} providerName={info.providerName} />

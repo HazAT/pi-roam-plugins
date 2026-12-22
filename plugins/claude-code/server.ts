@@ -103,11 +103,20 @@ const Found = claudePlugin.document("found", {
 	checkpointWhen: () => true,
 });
 
-/** What else a check learned: the command's version and path, and when it was. */
+const CommandNow = obj({
+	version: str(),
+	path: str(),
+	checkedAt: EpochMs,
+	/** Its `CLAUDE_CONFIG_DIR`, and the plan it was logged in on last: with another one the usage is another login's. */
+	configDir: str(),
+	plan: str(),
+});
+
+/** What else a check learned of the command, and when it was. */
 const Command = claudePlugin.document("command", {
 	version: 1,
-	schema: obj({ version: str(), path: str(), checkedAt: EpochMs }),
-	initial: () => ({ version: "", path: "", checkedAt: NO_TIME }),
+	schema: CommandNow,
+	initial: () => ({ version: "", path: "", checkedAt: NO_TIME, configDir: "", plan: "" }),
 	persist: true,
 	checkpointWhen: () => true,
 });
@@ -132,7 +141,7 @@ const Cli = claudePlugin.local("cli", {
 		rows: ModelRows,
 		refreshedAt: ModelsRefreshedAt,
 		env: map(str()),
-		command: obj({ version: str(), path: str(), checkedAt: EpochMs }),
+		command: CommandNow,
 		usage: UsageReading,
 		definition: method(obj({ model: ModelId }), unknown()),
 		check: method(obj({})),
@@ -212,7 +221,7 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 			await sweepRunFolders();
 			const env: Record<string, string> = {};
 			for (const [name, value] of told) if (value !== undefined && value !== "") env[name] = value;
-			const all = { ...process.env, ...env };
+			const all: NodeJS.ProcessEnv = { ...process.env, ...env };
 			const now = await getClaudeStatus(all, signal);
 			const path = now.command ?? "";
 			const version =
@@ -229,14 +238,17 @@ function serveCli(host: FacetHost<PiRoamPrincipal>): void {
 							: "loggedOut";
 			await self.tx(async (tx) => {
 				const draft = await tx.draft(found);
+				const known = await tx.draft(command);
+				const configDir = all.CLAUDE_CONFIG_DIR ?? "";
+				const plan = state === "ready" ? (now.plan ?? "") : known.plan;
 				// Another login has other limits.
 				if (
 					state === "loggedOut" ||
-					(state === "ready" && draft.status.plan !== "" && draft.status.plan !== now.plan) ||
-					draft.env.CLAUDE_CONFIG_DIR !== env.CLAUDE_CONFIG_DIR
+					(known.plan !== "" && known.plan !== plan) ||
+					(known.checkedAt !== NO_TIME && known.configDir !== configDir)
 				)
 					Object.assign(await tx.draft(usage), NO_USAGE);
-				Object.assign(await tx.draft(command), { version, path, checkedAt: epochNow() });
+				Object.assign(known, { version, path, checkedAt: epochNow(), configDir, plan });
 				draft.status = { state, plan: now.plan ?? (state === "unknown" ? draft.status.plan : ""), variables };
 				draft.env = env;
 			}, BACKGROUND_CONTEXT);
