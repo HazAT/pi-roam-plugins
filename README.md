@@ -11,7 +11,7 @@ gives them a page in your browser. Each one works by itself.
 
 ## Install
 
-You need Pi Roam 1.10 or a later 1.x; tried on 1.10.0. Run this on the machine your Pi runs on, while it runs:
+You need Pi Roam 1.10 or a later 1.x; tried on 1.10.0 and 1.11.0. Run this on the machine your Pi runs on, while it runs:
 
 ```sh
 pi-roam plugin install git:github.com/HazAT/pi-roam-plugins

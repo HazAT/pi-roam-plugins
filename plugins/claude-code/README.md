@@ -13,7 +13,8 @@ Whoever may write to agents that have this provider uses the login of the `claud
 2. Install [Claude Code](https://code.claude.com/docs) on the machine the Pi runs on, and run `claude auth login` there in a
    terminal.
 3. In Pi Roam open the Settings of the place whose sessions should use it, at the top for all of them: **New here**, then
-   **Claude Code**. There is no form.
+   **Claude Code**. There is no form. A new Pi without any model provider asks for one on its start page instead: choose
+   **All model providers**, then **Claude Code**.
 4. Choose a model of "Claude Code" in a session.
 
 The provider's Settings show whether the command is logged in and on which plan, how much of the plan's limits is used, and the
