@@ -1,0 +1,75 @@
+# Claude Code
+
+Claude's models in Pi Roam through the `claude` command installed on the Pi's machine, with that command's own login. The
+command only talks to the model: Pi Roam keeps the conversation and runs the tools.
+
+Whoever may write to agents that have this provider uses the login of the `claude` command on this machine.
+
+`ultimate.` in the plugin's name (`ultimate.claude-code`) only says who publishes it.
+
+## Set it up
+
+1. Install the plugin: [how](https://github.com/HazAT/pi-roam-plugins#install).
+2. Install [Claude Code](https://code.claude.com/docs) on the machine the Pi runs on, and run `claude auth login` there in a
+   terminal.
+3. In Pi Roam open the Settings of the place whose sessions should use it, at the top for all of them: **New here**, then
+   **Claude Code**. There is no form.
+4. Choose a model of "Claude Code" in a session.
+
+The provider's Settings show whether the command is logged in and on which plan, never whose login it is. After a login or
+logout choose **Refresh models** there. Otherwise the command is asked when the Pi starts and every four hours.
+
+## How it works
+
+- **The command is found as a terminal finds it:** on the `PATH` of your login shell, with its `CLAUDE_CONFIG_DIR`, or the one the Pi
+  was started with. Both are read again when the shell's startup files change. A shell that can't be read within 5 seconds leaves the Pi's own `PATH`.
+- **Its login stays its own.** The plugin never opens, stores or changes the login. Requests, with the sign-in the command puts
+  on them, pass through a relay in the session's process on this machine to Anthropic, because Pi Roam and not Claude Code runs
+  the tools: it sends one request per turn and restores Pi Roam's history where the command added to it.
+- **Telemetry:** the command's own telemetry is off while it answers, and follows your settings while it lists its models. Set
+  `DISABLE_TELEMETRY=1` where the Pi is started to turn it off there too; some models may then be missing.
+- **Processes:** each session keeps one `claude` process for up to five minutes, about 85 MB. A turn that calls a tool ends
+  it, and the next request starts another. They end with the session's process, however that ends.
+- **Files:** the command has no tools of its own here and runs in an empty folder. What it is started with lies in a private
+  folder in the system's temp folder and is removed after. The command keeps its usual logs in `~/.claude` and `~/.cache`.
+- **A session on another machine** works: its tools run there, the command here.
+- **Prompt cache:** Claude Code's entries last an hour, so "Keep cache warm" doesn't apply and isn't offered.
+
+## Costs
+
+With the login of a Claude subscription, requests count against that plan. With a login for API billing
+(`claude auth login --console`) each request is billed. The costs a session shows are list prices, not a bill.
+
+**Usage credits:** when Claude Code reports that an answer was paid from usage credits instead of the plan, the plugin fails that
+answer and sends nothing more by itself. That answer is already charged, and your next message can be charged again. To rule it
+out, turn usage credits off at claude.ai/settings/usage. To allow it, set `PI_CLAUDE_CODE_ALLOW_USAGE_CREDITS=1` where the Pi is
+started.
+
+Anthropic announced, and then paused, [another way of billing](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
+for programs that use the command as this plugin does. That may still come.
+
+The plugin refuses to start the command with `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` or a Bedrock, Vertex or Foundry
+switch set where the Pi was started, and drops `ANTHROPIC_API_KEY`: each would pay another way than you see.
+
+A model newer than Pi Roam's own list shows the limits and prices of the newest model of its family that Pi Roam knows.
+
+## When it doesn't answer
+
+| The session says | Do this |
+| --- | --- |
+| There is no claude command on the PATH of this machine's login shell | Install it, or put it on the PATH in your shell's startup files |
+| Not logged in | `claude auth login` in a terminal on this machine, then **Refresh models** |
+| This Pi was started with … | Start the Pi without the variables it names |
+| Claude Code billing | Your plan's limit is used up, or usage credits were or would be charged; the text says which |
+
+It depends on how the `claude` command talks to other programs. An update of the command can break that.
+
+## Development
+
+In the repository's top folder: `npm ci --ignore-scripts`, then `npm run verify`. The tests use a stand-in for the command
+(`test/fake-claude.mjs`): no login, no network. `cli/` comes from another project: `cli/README.md`.
+
+## License
+
+MIT, Daniel Griesser. `cli/` is based on [pi-claude-code](https://github.com/earendil-works/pi-claude-code) by Armin Ronacher and
+its contributors, MIT too.
