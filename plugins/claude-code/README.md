@@ -67,7 +67,8 @@ It depends on how the `claude` command talks to other programs. An update of the
 ## Development
 
 In the repository's top folder: `npm ci --ignore-scripts`, then `npm run verify`. The tests use a stand-in for the command
-(`test/fake-claude.mjs`): no login, no network. `cli/` comes from another project: `cli/README.md`.
+(`test/fake-claude.mjs`): no login, no network. `cli/` comes from another project: `cli/README.md`. For this plugin alone:
+`npm test -w plugins/claude-code`.
 
 ## License
 
