@@ -21,6 +21,9 @@ The provider's Settings show whether the command is logged in and on which plan,
 command's version, never whose login it is. Admins also see the command's path. After a login or logout choose **Refresh models**
 there. Otherwise the command is asked when the Pi starts and every four hours.
 
+The command itself is also one object, `ultimate.claude-code`'s `machine`, that only the owners of the Pi may read: whether it is
+there and logged in, and how many models it lists, before any provider exists.
+
 ## How it works
 
 - **The command is found as a terminal finds it:** on the `PATH` of your login shell, with its `CLAUDE_CONFIG_DIR`, or the one the Pi

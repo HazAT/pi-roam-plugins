@@ -32,7 +32,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
-import { ClaudeModels, type CliStatus } from "../contract.ts";
+import { ClaudeMachine, ClaudeModels, type CliStatus } from "../contract.ts";
 import { UsageReports } from "../own.ts";
 import { eventually, Fake } from "./fake.ts";
 import { repositoryCopy } from "./repository.ts";
@@ -344,6 +344,57 @@ describe("the plan's usage", () => {
 		);
 		const path = await w.held(async (ref) => withTicks(ref, "inspect")!.command.value);
 		assert.equal(path, join(w.fake.bin, "claude"));
+	});
+});
+
+describe("the command on this machine", () => {
+	/** Reads the object as `principal`, which is the owner unless told otherwise. */
+	const machine = <T>(fn: (ref: Reference<typeof ClaudeMachine>, ctx: RoamCtx) => Promise<T>, principal?: unknown) =>
+		w.server.host.root(async (ctx) => fn(await ctx.get(ClaudeMachine, {}), ctx), context, {
+			principal: (principal ?? w.owner) as PiRoamPrincipal,
+		});
+
+	it("tells an owner missing, then ready once it is installed and checked, then logged out", async () => {
+		await w.open("true\n");
+		const missing = await machine((ref, ctx) =>
+			until(ref.cli, (now) => now.state === "missing", within("missing", ctx)),
+		);
+		assert.deepEqual([missing.plan, missing.variables], ["", []]);
+		assert.equal(await machine((ref, ctx) => until(ref.models, (n) => n === 0, within("no models", ctx))), 0);
+		writeFileSync(join(w.fake.folder, "home/.bash_profile"), FOUND.replace("BIN", w.fake.bin));
+		await machine((ref, ctx) => ref.check({}, ctx));
+		const ready = await machine((ref, ctx) => until(ref.cli, (now) => now.state === "ready", within("ready", ctx)));
+		assert.equal(ready.plan, "max");
+		assert.ok((await machine((ref, ctx) => until(ref.models, (n) => n > 0, within("models", ctx)))) > 0);
+		w.fake.is("out");
+		await machine((ref, ctx) => ref.check({}, ctx));
+		const out = await machine((ref, ctx) =>
+			until(ref.cli, (now) => now.state === "loggedOut", within("loggedOut", ctx)),
+		);
+		assert.equal(out.state, "loggedOut");
+	});
+
+	it("refuses a person who is no owner and a session's agent", async () => {
+		await w.open(FOUND);
+		await w.says("ready");
+		const store = await thingsStore(w.server.host, context);
+		const viewer = await person(w.server, { name: "Bob", in: [store.pi], role: "viewer" }, context);
+		await assert.rejects(machine(async (ref) => ref.cli.value, viewer));
+		await assert.rejects(machine(async (ref) => ref.cli.value, { kind: "worker", session: await w.session() }));
+	});
+
+	it("names the variables that conflict, never their values", async () => {
+		process.env.ANTHROPIC_AUTH_TOKEN = "secret-token-value";
+		try {
+			await w.open(FOUND);
+			const conflict = await machine((ref, ctx) =>
+				until(ref.cli, (now) => now.state === "conflict", within("conflict", ctx)),
+			);
+			assert.deepEqual(conflict.variables, ["ANTHROPIC_AUTH_TOKEN"]);
+			assert.ok(!JSON.stringify(conflict).includes("secret-token-value"));
+		} finally {
+			delete process.env.ANTHROPIC_AUTH_TOKEN;
+		}
 	});
 });
 
