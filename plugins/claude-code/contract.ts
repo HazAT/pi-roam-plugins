@@ -1,5 +1,19 @@
 // The plugin's contract: one kind, a model provider whose login is the `claude` command's own.
-import { arr, bool, EpochMs, editor, num, obj, oneOf, type Static, str } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	EpochMs,
+	editor,
+	int,
+	method,
+	num,
+	obj,
+	oneOf,
+	Server,
+	type Static,
+	str,
+	whileFollowed,
+} from "@earendil-works/pi-roam/v1";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
 import { claudePlugin } from "./plugin.ts";
@@ -53,3 +67,23 @@ export const ClaudeModels = ClaudeModelsV1.evolve(
 			.addTick("inspect", { label: messages.message("tickInspect"), gives: ["command"] }),
 	{ for: { inspect: "people" } },
 );
+
+/**
+ * The command on this machine, for the owners of the Pi alone: whether it is there and logged in, before any provider
+ * exists. `models`: how many models the command listed last (0: none yet). `check` asks the command again.
+ */
+export const ClaudeMachine = claudePlugin.remote("machine", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		cli: CliStatus,
+		/** How many models the command listed last; 0: none yet. */
+		models: whileFollowed(int()),
+	},
+	methods: {
+		/** Asks the command again, as after `claude auth login` in a terminal. */
+		check: method(obj({})),
+	},
+});

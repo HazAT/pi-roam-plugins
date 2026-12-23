@@ -41,7 +41,7 @@ import {
 	PromptCache,
 	type ProviderTypeId,
 } from "@earendil-works/pi-roam/v1/providers";
-import { callerOfPrincipal, givesTo, loadProvider, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, callerOfPrincipal, givesTo, loadProvider, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	CheckSchedule,
 	ModelDefinitions,
@@ -55,7 +55,7 @@ import { ShellVariableFollowers } from "@earendil-works/pi-roam/v1/server/shell-
 import { usageCreditsAllowed } from "./cli/billing.ts";
 import { captureProcess, conflictingEnvironment, discoverClaudeModels, getClaudeStatus } from "./cli/claude-cli.ts";
 import { type DiscoveredClaudeModel, modelFromDiscovery } from "./cli/model-catalog.ts";
-import { ClaudeModels, CliStatus, UsageReading } from "./contract.ts";
+import { ClaudeMachine, ClaudeModels, CliStatus, UsageReading } from "./contract.ts";
 import { sweepRunFolders } from "./folders.ts";
 import { messages } from "./messages.ts";
 import { knowAnthropic, UsageReports, withRow } from "./own.ts";
@@ -371,6 +371,19 @@ function admitUsing(
 
 export default defineFacet((host, self) => {
 	serveCli(host);
+	host.serve(
+		ClaudeMachine,
+		(_params, _principal, _admitted, self) => {
+			const cli = self.get(Cli, {});
+			const models = self.list("models", cli.rows).value;
+			return {
+				cli: self.derive([cli.status], ([status]) => status),
+				models: self.derive([models], ([{ rows }]) => rows.length),
+				check: (_args, ctx) => cli.check({}, ctx),
+			};
+		},
+		{ admit: admitOwner },
+	);
 	host.serve(
 		UsageReports,
 		(_params, _principal, _admitted, self) => {

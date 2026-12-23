@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-claude-code",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Claude Code as a model provider of Pi Roam: requests go through the claude command and its own login.",
 	"license": "MIT",
 	"repository": {
