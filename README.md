@@ -8,6 +8,7 @@ gives them a page in your browser. Each one works by itself.
 | Plugin | What it does |
 | --- | --- |
 | [Claude Code](plugins/claude-code/README.md) | Claude's models in Pi Roam through the `claude` command on your machine, with that command's own login |
+| [Reader mode](plugins/reader/README.md) | On a phone, a button that hides everything but the conversation, and one that brings it back |
 
 ## Install
 
