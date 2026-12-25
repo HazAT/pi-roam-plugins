@@ -1,5 +1,9 @@
 # Claude Code
 
+> **This plugin has moved** to [Ultimate's repository](https://github.com/HazAT/ultimate/tree/roam/plugins/claude-code), and new
+> versions come only there. [Install it from there](https://github.com/HazAT/pi-roam-plugins#install), or
+> [switch](https://github.com/HazAT/pi-roam-plugins#switch-to-the-new-place) if you installed it from this repository.
+
 Claude's models in Pi Roam through the `claude` command installed on the Pi's machine, with that command's own login. The
 command only talks to the model: Pi Roam keeps the conversation and runs the tools.
 
