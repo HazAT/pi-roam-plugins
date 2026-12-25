@@ -1,5 +1,9 @@
 # Reader mode
 
+> **This plugin has moved** to [Ultimate's repository](https://github.com/HazAT/ultimate/tree/roam/plugins/reader), and new
+> versions come only there. [Install it from there](https://github.com/HazAT/pi-roam-plugins#install), or
+> [switch](https://github.com/HazAT/pi-roam-plugins#switch-to-the-new-place) if you installed it from this repository.
+
 On a phone, a button that hides everything but the conversation, and one that brings it back.
 
 It works on Pi Roam as it is, and with Ultimate's look on. `ultimate.` in the plugin's name (`ultimate.reader`) only says who
